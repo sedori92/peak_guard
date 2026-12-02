@@ -6,19 +6,22 @@
 
     python run.py 3                  # 전체 (CPU 2코어 약 5분)
     python run.py 3 --skip-lstm      # Bi-LSTM 제외
+    python run.py 3 --skip-tf        # iTransformer·PatchTST 제외
     python run.py 3 --auto           # 운영 재학습: 마지막 실측 기준으로 학습·검증·시험 구간을 자동으로 나눔
 
 발행 시각 t(15분마다)에 그때까지 알 수 있는 값만으로 t+15·30·45·60분 수요전력(kW)을 예측합니다.
 
 기간 나누기 (config.py):
   학습  ~ 2026-09-14          → 모델 학습
-  검증  2026-09-15 ~ 10-06    → Bi-LSTM 조기 종료, 모델 고르기(검증 MAE)
+  검증  2026-09-15 ~ 10-06    → 신경망(Bi-LSTM·iTransformer·PatchTST) 조기 종료, 모델 고르기(검증 MAE)
   시험  2026-10-20 15:15 ~ 11-02 16:30 발행 → 최종 성능 (공통 표본 1,155 발행)
 
 모델 (화면 '예측모델 선택'·'방식 선택' 콤보버튼과 같은 구성):
   전일 동일시각 = 기업 기준모델 (어제 같은 시각 값을 그대로 씀)
-  채널 합산 후 예측 : LightGBM · XGBoost · RandomForest · BiLSTM  (건물 합계 한 줄을 바로 예측)
-  채널별 예측 후 합산 : LGBM_SUM · XGB_SUM · RF_SUM · LSTM_SUM      (채널 61개 예측을 같은 시각끼리 더함)
+  채널 합산 후 예측 : LightGBM · XGBoost · RandomForest · BiLSTM · iTransformer · PatchTST  (건물 합계 한 줄을 바로 예측)
+  채널별 예측 후 합산 : LGBM_SUM · XGB_SUM · RF_SUM · LSTM_SUM · ITR_SUM · PTST_SUM      (채널 61개 예측을 같은 시각끼리 더함)
+
+평가지표: MAE · MSE(평균제곱오차) · RMSE · MAPE · R2 Score(결정계수) · 편향 + 피크 오분류표
 
 결과: DB 의 st_forecast(시험기간 예측값), st_eval(검증·시험 성능), st_peak_eval(오분류표),
       st_channel_eval(채널별 오차), st_explain(SHAP), peak_threshold, st_meta + models/ 폴더 모델 파일
@@ -40,7 +43,7 @@ from ..database.connection import create_schema, get_engine
 from ..database.tables_forecast import meta as fc_meta
 from ..database.tables_forecast import st_meta
 from ..evaluation.metrics import metrics, peak_detection
-from . import baseline, bilstm_model, lightgbm_model, random_forest_model, xgboost_model
+from . import baseline, bilstm_model, lightgbm_model, random_forest_model, transformer_models, xgboost_model
 from .features import FEAT_COLS, FEATURES, features
 from .grid import load_grid, take, thresholds
 
@@ -51,12 +54,13 @@ RESULT_TABLES = ("st_forecast", "st_eval", "st_peak_eval", "st_channel_eval", "s
 def main() -> None:
     ap = argparse.ArgumentParser(description="다음 1시간(15분×4) 예측 학습·평가·저장")
     ap.add_argument("--skip-lstm", action="store_true")
+    ap.add_argument("--skip-tf", action="store_true", help="iTransformer·PatchTST 제외")
     ap.add_argument("--compare", action="store_true",
                     help="기상 사용을 config.USE_WEATHER 와 반대로 바꿔 학습하고 성능만 models/compare_weather.json 에 저장 (DB·모델 파일은 그대로)")
     ap.add_argument("--auto", action="store_true",
                     help="학습·검증·시험 구간을 마지막 실측 기준으로 자동 계산 (시험 AUTO_TEST_DAYS일, 검증 AUTO_VAL_DAYS일, 나머지 학습)")
     a = ap.parse_args()
-    run(a.skip_lstm, compare=a.compare, auto=a.auto)
+    run(a.skip_lstm, compare=a.compare, auto=a.auto, skip_tf=a.skip_tf)
 
 
 def auto_split(times: pd.DatetimeIndex, total: np.ndarray) -> tuple[str, str, str, str, str]:
@@ -78,7 +82,7 @@ def auto_split(times: pd.DatetimeIndex, total: np.ndarray) -> tuple[str, str, st
     return f(va_day), f(va_day), f(va_b), f(te_a), f(last)
 
 
-def run(skip_lstm: bool = False, compare: bool = False, auto: bool = False) -> None:
+def run(skip_lstm: bool = False, compare: bool = False, auto: bool = False, skip_tf: bool = False) -> None:
     """compare=True: 기상 포함/미포함 비교 실행 — 성능 요약만 JSON 으로 남기고 DB·모델 파일은 건드리지 않음."""
     from ..config import USE_WEATHER
     t_start = time.time()
@@ -156,27 +160,50 @@ def run(skip_lstm: bool = False, compare: bool = False, auto: bool = False) -> N
             x4 = X["test"][0][X["test"][0]["h"] == H]
             explain = (x4["issue"].to_numpy(), lightgbm_model.explain(m_tot, x4, scale[0]))
 
-    if not skip_lstm:
-        print("6) Bi-LSTM (전체 + 채널 함께 학습, 검증기간으로 조기 종료)")
-        t0 = time.time()
-        cat = lambda parts: tuple(np.concatenate(z) for z in zip(*parts))   # noqa: E731
+    cat = lambda parts: tuple(np.concatenate(z) for z in zip(*parts))   # noqa: E731
+
+    def nn_data(L: int):                                   # 신경망 공통: 학습(전체 8배 + 채널 1/3) · 검증
         def tr_arr(s, iss):                                # 학습용: 현재전력 긴 결측 칸 제외
-            a = bilstm_model.lstm_arrays(g, s, iss, scale[s])
+            a = bilstm_model.lstm_arrays(g, s, iss, scale[s], L)
             a[2][g.p_bad[s][iss]] = np.nan
             return a
         trp = [tr_arr(0, split["train"])] * 8
         trp += [tr_arr(s, split["train"][::3]) for s in range(1, S)]
-        vap = [bilstm_model.lstm_arrays(g, 0, split["val"], scale[0])]
-        vap += [bilstm_model.lstm_arrays(g, s, split["val"][::4], scale[s]) for s in range(1, S)]
-        net = bilstm_model.BiLSTM(S).fit(cat(trp), cat(vap))
+        vap = [bilstm_model.lstm_arrays(g, 0, split["val"], scale[0], L)]
+        vap += [bilstm_model.lstm_arrays(g, s, split["val"][::4], scale[s], L) for s in range(1, S)]
+        return cat(trp), cat(vap)
+
+    def nn_predict(net, L: int, name: str):
         for k in EV:
-            preds[k]["BiLSTM"] = {s: net.predict(bilstm_model.lstm_arrays(g, s, split[k], scale[s])) * scale[s]
-                                  for s in range(S)}
+            preds[k][name] = {s: net.predict(bilstm_model.lstm_arrays(g, s, split[k], scale[s], L)) * scale[s]
+                              for s in range(S)}
+
+    if not skip_lstm:
+        print("6) Bi-LSTM (전체 + 채널 함께 학습, 검증기간으로 조기 종료)")
+        t0 = time.time()
+        tr, va = nn_data(bilstm_model.SEQ)
+        net = bilstm_model.BiLSTM(S).fit(tr, va)
+        nn_predict(net, bilstm_model.SEQ, "BiLSTM")
         import torch
         if save:
             torch.save({"state": net.net.state_dict(), "params": net.params, "scale": scale, "series": g.series},
                    MODEL_DIR / "st_BiLSTM.pt")
         print(f"   {time.time() - t0:.0f}초")
+
+    if not skip_tf:
+        import torch
+        L = transformer_models.SEQ_TF
+        tr, va = nn_data(L)
+        for i, (name, cls) in enumerate(transformer_models.NETS.items()):
+            print(f"{7 + i}) {name} (입력 하루 96칸, 전체 + 채널 함께 학습, 검증기간으로 조기 종료)")
+            t0 = time.time()
+            net = cls(S).fit(tr, va)
+            nn_predict(net, L, name)
+            if save:
+                torch.save({"kind": name, "state": net.net.state_dict(), "params": net.params, "scale": scale,
+                            "series": g.series}, MODEL_DIR / f"st_{name}.pt")
+            print(f"   {time.time() - t0:.0f}초")
+        del tr, va
 
     actual, common, peak_rows, ev_rows, ch_rows = {}, {}, [], [], []
     models = []
@@ -218,7 +245,8 @@ def run(skip_lstm: bool = False, compare: bool = False, auto: bool = False) -> N
     ev, pk = pd.DataFrame(ev_rows), pd.DataFrame(peak_rows)
     show = ev[(ev.horizon_min == 0) & (ev.scope == "TOTAL")].pivot(index="model_name", columns="split", values="mae")
     show["bias(test)"] = ev[(ev.horizon_min == 0) & (ev.scope == "TOTAL") & (ev.split == "test")].set_index("model_name").bias
-    print("7) 평가 — 건물 전체 MAE (공통 표본)\n" + show.round(3).to_string())
+    show["R2(test)"] = ev[(ev.horizon_min == 0) & (ev.scope == "TOTAL") & (ev.split == "test")].set_index("model_name").r2
+    print("9) 평가 — 건물 전체 MAE·R2 (공통 표본)\n" + show.round(3).to_string())
     print(pk[pk.split == "test"][["model_name", "tp", "fp", "fn", "tn", "recall", "miscls"]].round(3).to_string(index=False))
 
     if not save:                                           # 기상 미포함 비교: 성능 요약만 남김
@@ -226,13 +254,14 @@ def run(skip_lstm: bool = False, compare: bool = False, auto: bool = False) -> N
         va = ev[(ev.split == "val") & (ev.scope == "TOTAL") & (ev.horizon_min == 0)].set_index("model_name")
         pt = pk[pk.split == "test"].set_index("model_name")
         out = {m: {"mae": float(te.loc[m, "mae"]), "val_mae": float(va.loc[m, "mae"]), "rmse": float(te.loc[m, "rmse"]),
+                   "mse": float(te.loc[m, "mse"]), "r2": None if pd.isna(te.loc[m, "r2"]) else float(te.loc[m, "r2"]),
                    "tp": int(pt.loc[m, "tp"]), "fn": int(pt.loc[m, "fn"]), "fp": int(pt.loc[m, "fp"]),
                    "recall": float(pt.loc[m, "recall"])} for m in models if m in te.index}
         (MODEL_DIR / "compare_weather.json").write_text(json.dumps({"weather": use_w, "models": out}, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"완료(기상 {'포함' if use_w else '미포함'} 비교): {MODEL_DIR / 'compare_weather.json'} · {time.time() - t_start:.0f}초")
         return
 
-    print("8) DB 저장 (시험기간 예측)")
+    print("10) DB 저장 (시험기간 예측)")
     keep = [0] + [i for i, c in enumerate(g.series) if c in set(g.rooms_all)]   # 전체 + 호실 채널만 저장
     iss_txt = g.times[split["test"]].strftime("%Y-%m-%d %H:%M:%S").to_numpy()
     rows = []

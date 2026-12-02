@@ -97,11 +97,12 @@ def test_report_peaks_and_xlsx(day):
 
 
 def test_split_and_models(day):
-    """학습·검증·시험 기간 분할 + 4개 모델 × 2개 방식 + 오분류표."""
+    """학습·검증·시험 기간 분할 + 6개 모델 × 2개 방식 + 오분류표."""
     e = client.get("/api/eval").json()
     assert e["splits"]["train"][1] < "2026-09-15" and e["splits"]["test"][0] == "2026-10-20 15:15"
     names = {(r["model_name"], r["split"]) for r in e["peak_detection"]}
-    for m in ("LightGBM", "XGBoost", "RandomForest", "BiLSTM", "LGBM_SUM", "XGB_SUM", "RF_SUM", "LSTM_SUM"):
+    for m in ("LightGBM", "XGBoost", "RandomForest", "BiLSTM", "iTransformer", "PatchTST",
+              "LGBM_SUM", "XGB_SUM", "RF_SUM", "LSTM_SUM", "ITR_SUM", "PTST_SUM"):
         assert (m, "test") in names, m
     for r in e["peak_detection"]:
         assert r["tp"] + r["fp"] + r["fn"] + r["tn"] == r["n"]
@@ -118,7 +119,10 @@ def test_performance_screen():
     p = client.get("/api/performance").json()
     assert [s["key"] for s in p["sections"]] == ["direct", "sum"]
     for s in p["sections"]:
-        assert [r["name"] for r in s["rows"]] == ["전일 동일시각", "LightGBM", "XGBoost", "Random Forest", "Bi-LSTM"]
+        assert [r["name"] for r in s["rows"]] == ["전일 동일시각", "LightGBM", "XGBoost", "Random Forest", "Bi-LSTM",
+                                                 "iTransformer", "PatchTST"]
+        for r in s["rows"]:                                  # 평가지표 MSE·R2 Score 추가
+            assert r["mse"] is not None and abs(r["mse"] - r["rmse"] ** 2) < 0.01 * r["mse"] + 1e-3 and r["r2"] is not None and r["r2"] <= 1
         na = s["no_alarm"]
         assert na["tp"] == 0 and na["recall"] == 0 and na["fn"] == s["actual_risk"]
         best = max(s["rows"][1:], key=lambda r: (r["peak"]["recall"], -r["peak"]["fp"]))
@@ -203,3 +207,13 @@ def test_auto_split_matches_fixed_periods():
     tr, va_a, va_b, te_a, te_b = auto_split(g.times, g.y[0])
     assert te_a.startswith("2026-10-20") and te_b.startswith("2026-11-02")
     assert va_a < va_b < te_a and va_b.startswith("2026-10-06")
+
+
+def test_metrics_mse_r2():
+    """평가지표: MSE = RMSE², R2 Score = 1 − SSE/SST (평균으로 찍으면 0, 완벽하면 1)."""
+    import numpy as np
+    from peakguard.evaluation.metrics import metrics
+    a = np.array([1.0, 2.0, 3.0, 4.0])
+    m = metrics(a, a + np.array([0.5, -0.5, 0.5, -0.5]), 0.1)
+    assert abs(m["mse"] - 0.25) < 1e-9 and abs(m["rmse"] - 0.5) < 1e-9 and abs(m["r2"] - (1 - 1.0 / 5.0)) < 1e-9
+    assert abs(metrics(a, np.full(4, a.mean()), 0.1)["r2"]) < 1e-9 and metrics(a, a, 0.1)["r2"] == 1.0

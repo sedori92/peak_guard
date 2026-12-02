@@ -25,7 +25,7 @@ import sys
 STEPS = {
     "1": ("환경설정 점검", "peakguard/setup_check.py"),
     "2": ("DB 구축", "db/schema.sql, peakguard/database/, peakguard/collect/"),
-    "3": ("예측모델 학습 (LightGBM·XGBoost·RandomForest·Bi-LSTM × 2개 방식)", "peakguard/models/"),
+    "3": ("예측모델 학습 (LightGBM·XGBoost·RandomForest·Bi-LSTM·iTransformer·PatchTST × 2개 방식)", "peakguard/models/"),
     "4": ("예측모델별 평가 결과 표·그래프", "peakguard/evaluation/"),
     "5": ("API 서버 + 관리자 화면", "peakguard/api/, web/"),
     "6": ("화면: 시연용 HTML 내보내기", "peakguard/tools/export_static.py"),

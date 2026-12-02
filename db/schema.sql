@@ -41,7 +41,7 @@ CREATE INDEX IF NOT EXISTS ix_measurement_time ON measurement (measured_at);
 -- 4) 모델 실행 이력 : 어떤 모델을 어떤 기간으로 학습·평가했는지
 CREATE TABLE IF NOT EXISTS model_run (
     run_id        SERIAL       PRIMARY KEY,
-    model_name    VARCHAR(20)  NOT NULL CHECK (model_name IN ('LightGBM','RandomForest','BiLSTM','Naive')),
+    model_name    VARCHAR(20)  NOT NULL CHECK (model_name IN ('LightGBM','XGBoost','RandomForest','BiLSTM','iTransformer','PatchTST','Naive')),
     target_scope  VARCHAR(10)  NOT NULL CHECK (target_scope IN ('TOTAL','CHANNEL')),
     train_start   DATE         NOT NULL,
     train_end     DATE         NOT NULL,
@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS st_eval (
     model_name VARCHAR(20) NOT NULL, scope VARCHAR(10) NOT NULL CHECK (scope IN ('TOTAL','CHANNEL')),
     horizon_min INTEGER NOT NULL, mae REAL, rmse REAL, mape REAL, n INTEGER, n_mape INTEGER,
     bias REAL,                                       -- 평균(예측 − 실제): 마이너스면 낮게 예측
+    mse REAL, r2 REAL,                               -- MSE(평균제곱오차) · R2 Score(결정계수)
     split VARCHAR(5) NOT NULL DEFAULT 'test' CHECK (split IN ('val','test')),   -- 검증 / 시험
     test_start VARCHAR(16), test_end VARCHAR(16),
     PRIMARY KEY (model_name, scope, horizon_min, split)

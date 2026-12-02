@@ -22,7 +22,7 @@ from sqlalchemy import text
 
 from ..config import DAY, FLOORS, H, MODEL_DIR, PEAK_PERCENTILE, PEAK_WINDOW_DAYS, SUM_BASE
 from ..database.tables_ops import live_forecast
-from ..models import bilstm_model, lightgbm_model, random_forest_model, xgboost_model
+from ..models import bilstm_model, lightgbm_model, random_forest_model, transformer_models, xgboost_model
 from ..models.features import features
 from ..models.grid import load_grid
 from ..models.thresholds import current_peak, options as thr_options
@@ -47,6 +47,11 @@ def _load(base: str):
         net = bilstm_model.BiLSTM(len(ck["series"]), hidden=ck["params"]["hidden"], emb=ck["params"]["emb"])
         net.net.load_state_dict(ck["state"])
         return {"net": net, "scale": ck["scale"], "series": ck["series"]}
+    if base in transformer_models.NETS:                   # iTransformer · PatchTST
+        import torch
+        ck = torch.load(MODEL_DIR / f"st_{base}.pt", weights_only=False)
+        return {"net": transformer_models.load(ck), "scale": ck["scale"], "series": ck["series"],
+                "seq": transformer_models.SEQ_TF}
     import joblib
     return joblib.load(MODEL_DIR / f"st_{base}.joblib")
 
@@ -78,9 +83,10 @@ def predict_latest(engine, model_id: str) -> dict:
     scale, S = m["scale"], len(g.series)
     iss = np.array([i])
     P = {}
-    if base == "BiLSTM":
+    if "net" in m:                                       # 신경망 (Bi-LSTM · iTransformer · PatchTST)
+        L = m.get("seq", bilstm_model.SEQ)
         for s in range(S):
-            P[s] = m["net"].predict(bilstm_model.lstm_arrays(g, s, iss, scale[s]))[0] * scale[s]
+            P[s] = m["net"].predict(bilstm_model.lstm_arrays(g, s, iss, scale[s], L))[0] * scale[s]
     else:
         mod = TREE[base]
         x0 = features(g, 0, iss, scale[0]).sort_values("h")

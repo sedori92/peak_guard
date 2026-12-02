@@ -22,10 +22,11 @@ from .grid import Grid, take as _take
 SEQ = 24          # 입력 길이 (6시간)
 
 
-def lstm_arrays(g: Grid, s: int, issues: np.ndarray, scale: float):
+def lstm_arrays(g: Grid, s: int, issues: np.ndarray, scale: float, seq_len: int = SEQ):
+    """신경망 공통 입력 (Bi-LSTM·iTransformer·PatchTST 같이 씀). seq_len = 입력 길이(칸)."""
     yi, p = g.yi[s] / scale, g.p[s] / scale
-    k = np.arange(-SEQ + 1, 1)
-    idx = issues[:, None] + k[None, :]                                     # (N, 24)
+    k = np.arange(-seq_len + 1, 1)
+    idx = issues[:, None] + k[None, :]                                     # (N, seq_len)
     ang = 2 * np.pi * (idx % DAY) / DAY
     on = bool(getattr(g, "use_weather", False))                 # config.USE_WEATHER=False 이면 기상 자리는 0
     tmp = g.temp if (on and g.temp is not None) else np.full(len(g.times), np.nan)

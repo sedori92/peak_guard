@@ -53,7 +53,7 @@ def check() -> bool:
         ok = False
         print(f"  ✗ DB 오류: {e}")
     print("■ 모델 파일")
-    for f in ("st_LightGBM.joblib", "st_RandomForest.joblib", "st_BiLSTM.pt"):
+    for f in ("st_LightGBM.joblib", "st_RandomForest.joblib", "st_BiLSTM.pt", "st_iTransformer.pt", "st_PatchTST.pt"):
         print(f"  {'✓' if (MODEL_DIR / f).exists() else '·'} {f}")
     print("\n결과:", "준비 완료" if ok else "위의 ✗ 항목을 해결하세요")
     return ok

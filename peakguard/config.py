@@ -70,6 +70,8 @@ FAMILIES = [  # (모델 이름, 화면 이름, 합산 후 예측 결과 이름, 
     ("XGBoost", "XGBoost", "XGBoost", "XGB_SUM"),
     ("RandomForest", "Random Forest", "RandomForest", "RF_SUM"),
     ("BiLSTM", "Bi-LSTM", "BiLSTM", "LSTM_SUM"),
+    ("iTransformer", "iTransformer", "iTransformer", "ITR_SUM"),   # 시계열 트랜스포머 (변수 단위 토큰)
+    ("PatchTST", "PatchTST", "PatchTST", "PTST_SUM"),              # 시계열 트랜스포머 (2시간 조각 단위 토큰)
 ]
 SUM_BASE = {f[3]: f[2] for f in FAMILIES}          # 예측 후 합산 결과 → 채널 예측을 만든 모델
 MODELS = [BASE_DAY] + [f[2] for f in FAMILIES] + [f[3] for f in FAMILIES]

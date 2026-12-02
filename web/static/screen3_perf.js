@@ -1,7 +1,8 @@
 // [6] 세 번째 화면 '모델성능 및 오경보율 비교' (Front-end 담당)
 //   위 구역  : 채널 합산 후 예측   (96개 채널을 먼저 더한 건물 합계를 바로 예측, 기업 권장)
 //   아래 구역: 채널별 예측 후 합산   (채널 61개를 각각 예측해 더한 건물 합계)
-//   각 구역  : ① 예측 오차 표 (전일 동일시각 · LightGBM · XGBoost · Random Forest · Bi-LSTM)
+//   각 구역  : ① 예측 오차 표 (전일 동일시각 · LightGBM · XGBoost · Random Forest · Bi-LSTM · iTransformer · PatchTST)
+//              지표: MAE · MSE(평균제곱오차) · RMSE · MAPE · R2 Score(결정계수) · 편향 · 15~60분 MAE
 //              ② 피크경보 오분류표 (모델 고르기 → 맞힘·놓침·헛경보·정상) + 재현율 비교표 (+ '경보 없음' 비교용 줄)
 //   맨 위 '피크 기준' 콤보박스: 최근 30일·전월·당월·7~9월·12~2월 95번째 백분위수 → 오분류표를 그 기준으로 다시 판정
 //     (첫 화면 피크 기준과 연동. 예측 오차 표는 기준과 상관없이 같음)
@@ -52,14 +53,14 @@
     // ① 예측 오차 표
     const best = s.rows.find((r) => r.id === s.best_mae), bestR = s.rows.find((r) => r.id === s.best_recall);
     const t1 = mk('table', 'perf');
-    row(t1, ['모델', 'MAE (kW)', 'RMSE', 'MAPE', '편향', '15분', '30분', '45분', '60분', '검증 MAE', '개선율'], true);
+    row(t1, ['모델', 'MAE (kW)', 'MSE', 'RMSE', 'MAPE', 'R2', '편향', '15분', '30분', '45분', '60분', '검증 MAE', '개선율'], true);
     s.rows.forEach((r) => {
-      const tr = row(t1, [r.name, fmt(r.mae, 3), fmt(r.rmse, 3), fmt(r.mape, 1) + '%', (r.bias > 0 ? '+' : '') + fmt(r.bias, 3),
+      const tr = row(t1, [r.name, fmt(r.mae, 3), r.mse == null ? '—' : fmt(r.mse, 3), fmt(r.rmse, 3), fmt(r.mape, 1) + '%', r.r2 == null ? '—' : fmt(r.r2, 3), (r.bias > 0 ? '+' : '') + fmt(r.bias, 3),
         ...r.by_h.map((v) => fmt(v, 3)), r.val_mae != null ? fmt(r.val_mae, 3) : '—', r.gain == null ? '기준' : fmt(r.gain, 1) + '%']);
       if (r.id === s.best_mae) tr.classList.add('best');
     });
     const w1 = mk('div', 'tscroll'); w1.append(t1);
-    const n1 = mk('p', 'note', `MAE = 평균 절대 오차(작을수록 정확). 편향 + = 실측보다 높게 예측. 15~60분 = 몇 분 뒤를 예측했는지별 MAE. 개선율 = 전일 동일시각 대비 MAE 감소. ` +
+    const n1 = mk('p', 'note', `MAE = 평균 절대 오차(작을수록 정확). MSE = 평균제곱오차(큰 오차에 더 큰 벌점, 단위 kW²). R2 = 결정계수(1에 가까울수록 실측 변동을 잘 설명, 0이면 평균값으로 찍은 것과 같음). 편향 + = 실측보다 높게 예측. 15~60분 = 몇 분 뒤를 예측했는지별 MAE. 개선율 = 전일 동일시각 대비 MAE 감소. ` +
       `가장 정확: ${best ? best.name : "—"} (주황 굵은 줄).`);
     card.append(mk('h3', null, '① 예측 오차 (건물 합계 kW)'), w1, n1);
 

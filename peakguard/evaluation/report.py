@@ -36,7 +36,8 @@ plt.rcParams["font.family"] = ["Malgun Gothic", "AppleGothic", "NanumGothic", "N
                                "Noto Sans CJK JP", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 COLORS = {"전일 동일시각": "#9e9e9e", "최근값 유지": "#607d8b", "LightGBM": "#ff7a1a",
-          "RandomForest": "#2e7d32", "BiLSTM": "#5c6bc0", "LGBM_SUM": "#ffb74d", "RF_SUM": "#81c784"}
+          "RandomForest": "#2e7d32", "BiLSTM": "#5c6bc0", "LGBM_SUM": "#ffb74d", "RF_SUM": "#81c784",
+          "iTransformer": "#00897b", "PatchTST": "#8e24aa"}
 OUT = REPORT_DIR / "eval"
 
 
@@ -50,7 +51,7 @@ def tables(engine) -> dict[str, pd.DataFrame]:
     out = {}
     for scope in ("TOTAL", "CHANNEL"):
         e = ev[ev.scope == scope]
-        t = e[e.horizon_min == 0].set_index("model_name")[["mae", "rmse", "bias", "mape", "n"]]
+        t = e[e.horizon_min == 0].set_index("model_name")[["mae", "mse", "rmse", "r2", "bias", "mape", "n"]]
         for h in (15, 30, 45, 60):
             t[f"MAE_{h}분"] = e[e.horizon_min == h].set_index("model_name").mae
         base = t.loc["전일 동일시각", "mae"] if "전일 동일시각" in t.index else np.nan
@@ -103,7 +104,7 @@ def run() -> None:
              a=f"{d0:%Y-%m-%d}", b=f"{d1:%Y-%m-%d}")
     fig, ax = plt.subplots(figsize=(13, 4.8))
     ax.plot(act.t, act.y, color="black", lw=1.6, label="실측")
-    for m in ("최근값 유지", "LightGBM", "RandomForest", "BiLSTM"):
+    for m in ("최근값 유지", "LightGBM", "RandomForest", "BiLSTM", "iTransformer", "PatchTST"):
         e = fc[fc.model_name == m].sort_values("t")
         if len(e):
             ax.plot(e.t, e.predicted_kw, lw=1, color=COLORS.get(m), label=f"{DISPLAY.get(m, m)} (1시간 전 예측)")

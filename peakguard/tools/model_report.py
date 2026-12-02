@@ -44,13 +44,13 @@ def main() -> None:
                       "나무 모델 3종은 흔들림이 작습니다. 자세한 표는 [TUNING.md](TUNING.md) '시드별 흔들림 확인'. "
                       "운영 전 보완 방안: 조기 종료 조건 완화 + 시드 여러 개 예측 평균(앙상블)."]
     for s in p["sections"]:
-        L += ["", f"## {s['title']}", "", "| 모델 | MAE | RMSE | MAPE | 개선율 | 맞힘 | 놓침 | 헛경보 | 재현율 | 정밀도 |", "|---|---|---|---|---|---|---|---|---|---|"]
+        L += ["", f"## {s['title']}", "", "| 모델 | MAE | MSE | RMSE | MAPE | R2 | 개선율 | 맞힘 | 놓침 | 헛경보 | 재현율 | 정밀도 |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in s["rows"]:
             k = r["peak"]
-            L.append(f"| {r['name']} | {r['mae']:.3f} | {r['rmse']:.3f} | {r['mape']:.1f}% | {'기준' if r['gain'] is None else str(r['gain']) + '%'} | "
+            L.append(f"| {r['name']} | {r['mae']:.3f} | {r['mse']:.3f} | {r['rmse']:.3f} | {r['mape']:.1f}% | {r['r2']:.3f} | {'기준' if r['gain'] is None else str(r['gain']) + '%'} | "
                      f"{k['tp']} | {k['fn']} | {k['fp']} | {pct(k['recall'])} | {pct(k['precision'])} |")
         na = s["no_alarm"]
-        L.append(f"| 경보 없음(비교용) | — | — | — | — | 0 | {na['fn']} | 0 | 0% | — |")
+        L.append(f"| 경보 없음(비교용) | — | — | — | — | — | — | 0 | {na['fn']} | 0 | 0% | — |")
     if p.get("weather"):
         L += ["", "## 기상(기온) 포함 / 미포함", "", f"- {p['weather']['decision']}", "",
               "| 모델 | 검증 MAE 포함 | 검증 MAE 미포함 | 시험 MAE 포함 | 시험 MAE 미포함 | 재현율 포함 | 재현율 미포함 |", "|---|---|---|---|---|---|---|"]

@@ -11,7 +11,7 @@
 
 화면 위쪽 '채널 합산 후 예측'(기업 권장), 아래쪽 '채널별 예측 후 합산' 두 묶음을 돌려줍니다.
 두 묶음 모두 같은 시험기간·같은 예측 시점(공통 표본)에서 건물 합계 실측과 비교한 결과입니다.
-  - 모델 성능 표 : MAE·RMSE·MAPE·편향, 15·30·45·60분 MAE, 전일 동일시각(기업 기준모델) 대비 개선율, 검증 MAE
+  - 모델 성능 표 : MAE·MSE(평균제곱오차)·RMSE·MAPE·R2 Score(결정계수)·편향, 15·30·45·60분 MAE, 전일 동일시각(기업 기준모델) 대비 개선율, 검증 MAE
   - 피크 경보 오분류표 : 맞힘·놓침·헛경보·정상, 오분류율, 재현율(실제 위험 중 맞힌 비율), 정밀도
   - '경보 없음' 줄 : 경보를 한 번도 내지 않았다고 가정한 비교용 줄 (오분류율만 보면 안 되는 이유를 보여 줌)
 """
@@ -33,6 +33,7 @@ def _row(ev, pk, mid: str) -> dict | None:
     p = pk[(pk.model_name == mid) & (pk.split == "test")]
     p = p.iloc[0] if len(p) else None
     return {"id": mid, "name": DISPLAY.get(mid, mid), "mae": num(te.loc[0, "mae"]), "rmse": num(te.loc[0, "rmse"]),
+            "mse": num(te.loc[0, "mse"]) if "mse" in te else None, "r2": num(te.loc[0, "r2"], 4) if "r2" in te else None,
             "mape": num(te.loc[0, "mape"]), "bias": num(te.loc[0, "bias"]),
             "val_mae": num(va.mae.iloc[0]) if len(va) else None,
             "by_h": [num(te.loc[h, "mae"]) for h in (15, 30, 45, 60)],

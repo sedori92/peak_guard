@@ -200,6 +200,7 @@ def performance(models: list[str]) -> tuple[dict, dict]:
         v = va[(va.model_name == name) & (va.horizon_min == 0)]
         perf[DISPLAY.get(name, name)] = {"id": name, "method": METHOD.get(name, ""),
                                          "mae": num(e.loc[0, "mae"]), "rmse": num(e.loc[0, "rmse"]),
+                                         "mse": num(e.loc[0, "mse"]), "r2": num(e.loc[0, "r2"], 4),
                                          "mape": num(e.loc[0, "mape"]), "bias": num(e.loc[0, "bias"]),
                                          "val_mae": num(v.mae.iloc[0]) if len(v) else None,
                                          "by_h": [num(e.loc[h, "mae"]) for h in (15, 30, 45, 60)], "n": int(e.loc[0, "n"])}

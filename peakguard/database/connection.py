@@ -68,7 +68,7 @@ model_run = Table(
     Column("peak_time_hit", Float),
     Column("params", Text),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
-    CheckConstraint("model_name IN ('LightGBM','RandomForest','BiLSTM','Naive')", name="ck_run_model"),
+    CheckConstraint("model_name IN ('LightGBM','XGBoost','RandomForest','BiLSTM','iTransformer','PatchTST','Naive')", name="ck_run_model"),
     CheckConstraint("target_scope IN ('TOTAL','CHANNEL')", name="ck_run_scope"),
 )
 

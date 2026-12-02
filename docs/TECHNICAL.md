@@ -14,7 +14,7 @@
 | | `peakguard/collect/calendar_kr.py` | 주말·공휴일 |
 | DB | `db/schema.sql`, `peakguard/database/` | SQLite(`peakguard.db`), SQLAlchemy 로 다른 DB 전환 가능 |
 | 예측모델 | `peakguard/models/` | 15분 격자(grid), 입력 특징(features), 모델 4종 × 방식 2종, 학습(train) |
-| 평가 | `peakguard/evaluation/` | MAE·RMSE·MAPE, 오분류표, 피크 기준별 판정, 발생시각 오차, 조건별 정확도 |
+| 평가 | `peakguard/evaluation/` | MAE·MSE·RMSE·MAPE·R2 Score, 오분류표, 피크 기준별 판정, 발생시각 오차, 조건별 정확도 |
 | 분석 | `peakguard/eda/analysis.py`, `peakguard/reports/` | 사용패턴 분석, 최고관리자 보고서·스프레드시트, 실측 영향도 |
 | 실시간 연결 | `peakguard/live/` | 빠진 자료 증분 적재(CSV·기업 DB·기상), 최근 실측 기준 예측 |
 | API | `peakguard/api/` | FastAPI REST/JSON (자동 문서 `/docs`) |
@@ -85,12 +85,13 @@
 | 기준모델 | 전일 동일시각 (기업 지정) |
 | 머신러닝 | LightGBM, XGBoost, Random Forest — 건물 합계 모델 1개 + 채널 공동 모델 1개, 선행시간을 입력으로 4구간 예측 |
 | 딥러닝 | Bi-LSTM — 지난 6시간(24칸) 흐름 + 시간 정보(기상 자리는 `USE_WEATHER=False` 라 0), 전체·채널 함께 학습 |
+| 시계열 트랜스포머 | iTransformer(변수별 24시간을 토큰으로) · PatchTST(수요전력 2시간 조각을 토큰으로) — 입력 24시간(96칸), Bi-LSTM 과 같은 입력·학습 방식 (`models/transformer_models.py`) |
 | 방식 | **채널 합산 후 예측**(건물 합계를 바로 예측, 기업 권장) / **채널별 예측 후 합산**(채널 61개 예측을 같은 시각끼리 더함) |
 | 설정값 | 검증기간 MAE로 후보 설정을 비교해 정함 (`python -m peakguard.tools.tune`, [TUNING.md](TUNING.md)) |
 | 기간 | 학습 ~2026-09-14 · 검증 09-15~10-06 · 시험 10-20 15:15~11-02 16:15 (시간순, 겹침 없음) |
 
 ### 3-4. 평가 (1차 답변 D1·D2, 과제 원문 세부 3·7)
-- MAE(평균 절대 오차, 주 지표), RMSE(평균 제곱근 오차), MAPE(평균 절대 백분율 오차, 실측 1kW 미만 제외)
+- MAE(평균 절대 오차, 주 지표), MSE(Mean Squared Error, 평균제곱오차), RMSE(평균 제곱근 오차), MAPE(평균 절대 백분율 오차, 실측 1kW 미만 제외), R2 Score(결정계수, 1에 가까울수록 실측 변동을 잘 설명)
 - 기업 목표: 기준모델 대비 MAE 10% 이상 개선
 - 피크 경보: 실제 위험(실측 4칸 중 하나라도 기준 이상) vs 예측 위험(예측 4칸 중 하나라도 기준 이상) → 맞힘·놓침·헛경보, 재현율·정밀도·오분류율
 - 예측시각과 실제 발생시각 오차, 조건별(평일·주말·근무시간·그 밖) 정확도, 기간별(시험기간 일별) 정확도 — 세 번째 화면 ③④⑥

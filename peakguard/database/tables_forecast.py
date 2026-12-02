@@ -35,6 +35,7 @@ st_eval = Table(      # 성능 지표 (horizon_min=0 은 4구간 평균)
     Column("horizon_min", Integer, nullable=False),
     Column("mae", Float), Column("rmse", Float), Column("mape", Float),
     Column("n", Integer), Column("n_mape", Integer), Column("bias", Float),   # bias = 평균(예측−실제)
+    Column("mse", Float), Column("r2", Float),                               # 평균제곱오차 · 결정계수(R2 Score)
     Column("split", String(5), nullable=False, server_default="test"),           # val(검증) / test(시험)
     Column("test_start", String(16)), Column("test_end", String(16)),
     PrimaryKeyConstraint("model_name", "scope", "horizon_min", "split"),
