@@ -471,3 +471,10 @@ body{padding-block:12px 8px}
 #s-perf[data-cur="detail"] nav.subtabs,#s-perf[data-cur="daily"] nav.subtabs{margin:8px 0 8px}
 table.daytbl th,table.daytbl td{white-space:nowrap}
 #s-perf table.daytbl th,#s-perf table.daytbl td{padding:6px 5px}
+
+/* ---- 층별 호실 배치도: 칸 안에 번호·숫자가 꼭 들어가도록 (칸 폭에 맞춰 글자 크기 자동 조절, 숫자는 자르지 않음) ---- */
+.tile{font:inherit;min-width:0;padding:6px 4px;text-align:left;container-type:inline-size}
+.tile .c,.tile .k{display:block;white-space:nowrap}
+.tile .c,.histgrid .tile .c{font-size:min(12px,40cqw)}
+.tile .k,.histgrid .tile .k{font-family:var(--f-ui);font-variant-numeric:tabular-nums;letter-spacing:-.03em;font-weight:700;font-size:min(16px,48cqw)}
+#snapshare div{min-width:0;flex-shrink:1;padding:0 8px} #snapshare div:last-child{min-width:max-content;flex-shrink:0}
