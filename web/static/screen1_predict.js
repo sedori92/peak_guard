@@ -301,7 +301,7 @@
     const g = $('#golive');
     if (!quiet) { bar.hidden = false; bar.textContent = '실시간 연결 중… (마지막 실측 이후 새 데이터 확인 → 예측)'; g.disabled = true; g.classList.add('busy'); g.textContent = '연결 중…'; }
     try {
-      const sy = await PG.api('api/live/sync', { method: 'POST' });
+      const sy = toNow(await PG.api('api/live/sync', { method: 'POST' }), 'after_last');
       const model = S.modelId();
       const r = await PG.api('api/live/predict?model=' + encodeURIComponent(model), { method: 'POST' });
       const name = (S.families.find((f) => f.direct === model || f.sum === model) || {}).name;
@@ -355,6 +355,17 @@
     PG.dialog('파일 끌어다놓기 — 빠진 기간 자료 올리기', [zone, input, log, P('같은 채널·시각은 한 번만 들어갑니다(여러 번 올려도 중복 없음). 빠진 기간을 가짜 값으로 채우지 않습니다.', 'note')],
       [['실시간 연결', () => { S.goLive(); }, 'primary'], ['취소']]);
   }
+  // '지금'은 항상 보는 사람 컴퓨터의 현재 시각(15분 단위 내림)으로 다시 계산 — 시연용 파일은 만든 날 시각이 박혀 있으므로
+  function toNow(st, lastKey = 'last_measured') {
+    const last = st && st[lastKey];
+    if (!last) return st;
+    const d = new Date(); d.setSeconds(0, 0); d.setMinutes(Math.floor(d.getMinutes() / 15) * 15);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const now = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    const t = new Date(last.slice(0, 16).replace(' ', 'T'));
+    const n = Math.max(0, Math.floor((d - t) / 900000));
+    return Object.assign({}, st, { now, missing_slots_to_now: n });
+  }
   async function directConnect() {
     const st = await PG.api('api/live/status');
     if (!st.api_configured) {
@@ -367,7 +378,7 @@
   $('#golive').addEventListener('click', async () => {
     if (S.live) { S.goLive(); return; }
     let st;
-    try { st = await PG.api('api/live/status'); } catch (e) { S.goLive(); return; }
+    try { st = toNow(await PG.api('api/live/status')); } catch (e) { S.goLive(); return; }
     if (!st.missing_slots_to_now || st.missing_slots_to_now <= 1) { S.goLive(); return; }
     const next = st.last_measured ? PG.addMin(st.last_measured.slice(11, 16), 15) : '';
     PG.dialog('실시간 연결', [
